@@ -251,7 +251,7 @@ public abstract class InGameHudMixin extends DrawableHelper {
 		}
 	}
 
-	@Inject(method = "renderStatusBars", at = @At("TAIL"))
+	@Inject(method = "renderStatusBars", at = @At("RETURN"))
 	public void returnStatusBars(MatrixStack matrices, CallbackInfo info) {
 		if (shouldShiftBottomHud()) {
 			matrices.pop();
@@ -269,7 +269,7 @@ public abstract class InGameHudMixin extends DrawableHelper {
 		}
 	}
 
-	@Inject(method = "renderExperienceBar", at = @At("TAIL"))
+	@Inject(method = "renderExperienceBar", at = @At("RETURN"))
 	public void returnExperienceBar(MatrixStack matrices, int x, CallbackInfo info) {
 		if (shouldShiftBottomHud()) {
 			matrices.pop();
@@ -284,7 +284,7 @@ public abstract class InGameHudMixin extends DrawableHelper {
 		}
 	}
 
-	@Inject(method = "renderMountJumpBar", at = @At("TAIL"))
+	@Inject(method = "renderMountJumpBar", at = @At("RETURN"))
 	public void returnMountJumpBar(JumpingMount mount, MatrixStack matrices, int x, CallbackInfo info) {
 		if (shouldShiftBottomHud()) {
 			matrices.pop();
@@ -299,7 +299,7 @@ public abstract class InGameHudMixin extends DrawableHelper {
 		}
 	}
 
-	@Inject(method = "renderMountHealth", at = @At("TAIL"))
+	@Inject(method = "renderMountHealth", at = @At("RETURN"))
 	public void returnMountHealth(MatrixStack matrices, CallbackInfo info) {
 		if (shouldShiftBottomHud()) {
 			matrices.pop();
@@ -314,7 +314,7 @@ public abstract class InGameHudMixin extends DrawableHelper {
 		}
 	}
 
-	@Inject(method = "renderHeldItemTooltip", at = @At("TAIL"))
+	@Inject(method = "renderHeldItemTooltip", at = @At("RETURN"))
 	public void returnHeldItemTooltip(MatrixStack matrices, CallbackInfo info) {
 		if (shouldShiftBottomHud()) {
 			matrices.pop();
