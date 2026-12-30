@@ -144,21 +144,16 @@ public abstract class InGameHudMixin {
 		}
 	}
 
-	private static final int ACTIVE_BAR_TINT = 0x26FFD54A;
-	private static final int ACTIVE_BAR_BORDER = 0xCCFFD54A;
+	private static final int ACTIVE_BAR_WHITEN = 0x40FFFFFF;
 
 	private void renderHotbarRow(DrawContext context, RenderTickCounter tickCounter, PlayerEntity player,
 								int startIndex, int x, int y, boolean isActiveRow, int highlightSlot) {
 		// 绘制行背景（182×22）
 		context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, HOTBAR_TEXTURE, x, y, 182, 22);
 
-		// 高亮显示活跃（真实）的那一条底部快捷栏：半透明底色 + 1 像素内边框
+		// 高亮显示活跃（真实）的那一条底部快捷栏：仅让背景贴图叠一层半透明白色、显得更泛白
 		if (isActiveRow && DHModConfig.INSTANCE.highlightActiveBar) {
-			context.fill(x, y, x + 182, y + 22, ACTIVE_BAR_TINT);
-			context.fill(x, y, x + 182, y + 1, ACTIVE_BAR_BORDER);
-			context.fill(x, y + 21, x + 182, y + 22, ACTIVE_BAR_BORDER);
-			context.fill(x, y + 1, x + 1, y + 21, ACTIVE_BAR_BORDER);
-			context.fill(x + 181, y + 1, x + 182, y + 21, ACTIVE_BAR_BORDER);
+			context.fill(x, y, x + 182, y + 22, ACTIVE_BAR_WHITEN);
 		}
 
 		int seed = 1;

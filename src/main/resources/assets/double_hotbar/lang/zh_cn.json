@@ -7,7 +7,7 @@
   "text.autoconfig.double_hotbar.option.quadHotbar": "四重快捷栏模式",
   "text.autoconfig.double_hotbar.option.quadHotbar.@Tooltip": "启用 2×2 四行快捷栏布局（将禁用双层模式）",
   "text.autoconfig.double_hotbar.option.highlightActiveBar": "高亮显示活跃快捷栏",
-  "text.autoconfig.double_hotbar.option.highlightActiveBar.@Tooltip": "为底部并列的两条快捷栏中当前激活（真实）的那一条绘制高亮边框",
+  "text.autoconfig.double_hotbar.option.highlightActiveBar.@Tooltip": "让底部并列的两条快捷栏中当前激活（真实）的那一条背景贴图更泛白",
   "key.double_hotbar.modifier": "四重快捷栏辅助热键",
   "text.autoconfig.double_hotbar.option.inventoryRow": "选择背包行 (双层模式)",
   "text.autoconfig.double_hotbar.option.shift": "垂直位置",

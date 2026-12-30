@@ -7,7 +7,7 @@
   "text.autoconfig.double_hotbar.option.quadHotbar": "Quad Hotbar Mode",
   "text.autoconfig.double_hotbar.option.quadHotbar.@Tooltip": "Enable 2×2 quad hotbar layout (disables double row mode)",
   "text.autoconfig.double_hotbar.option.highlightActiveBar": "Highlight Active Hotbar",
-  "text.autoconfig.double_hotbar.option.highlightActiveBar.@Tooltip": "Draw a highlight border around the active (real) bar among the two side-by-side bottom hotbars",
+  "text.autoconfig.double_hotbar.option.highlightActiveBar.@Tooltip": "Make the background texture of the active (real) bar among the two side-by-side bottom hotbars appear whiter",
   "key.double_hotbar.modifier": "Quad Hotbar Extra Hotbar Interact HotKey",
   "text.autoconfig.double_hotbar.option.inventoryRow": "Selected Inventory Row (Double HotBar Mode)",
   "text.autoconfig.double_hotbar.option.shift": "Vertical Position",
