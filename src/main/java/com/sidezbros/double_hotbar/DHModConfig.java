@@ -24,6 +24,9 @@ public class DHModConfig implements ConfigData {
     @ConfigEntry.Gui.Tooltip
     public boolean quadHotbar = true;               // 启用 2×2 四行快捷栏；关闭后恢复原版双行模式
 
+    @ConfigEntry.Gui.Tooltip
+    public boolean highlightActiveBar = false;      // 高亮显示当前激活（真实）的底部快捷栏
+
     // ========== 原版双行模式设置（quadHotbar=false 时有效） ==========
     @ConfigEntry.BoundedDiscrete(min = 1, max = 3)
     public int inventoryRow = 3;                    // 额外显示的行（1=背包第一行，3=背包最后一行）
@@ -38,6 +41,9 @@ public class DHModConfig implements ConfigData {
     public boolean holdToSwapBar = false;           // 长按 R 时交换整行
     public boolean allowDoubleTap = true;           // 允许双击数字键交换单格
     public boolean useSwapForHotbar = true;         // 对涉及快捷栏的交换使用 SWAP（修复服务器空位失败），关闭则用原版 PICKUP
+
+    @ConfigEntry.Gui.Tooltip
+    public boolean legacySwapMethod = false;        // 旧版交换方法：R 整行交换同时交换左右两列；关闭则使用新逻辑（只换活跃列，另一列仅视觉翻转）
 
     @ConfigEntry.BoundedDiscrete(min = 50, max = 1000)
     public int holdTime = 200;                      // 长按判定时间（毫秒）

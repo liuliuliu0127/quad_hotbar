@@ -79,16 +79,18 @@ public abstract class InGameHudMixin {
 			extraY = bottomY;
 		}
 
-		// 上半固定行
-		renderHotbarRow(context, tickCounter, player, 18, leftX, extraY, false, -1);
-		renderHotbarRow(context, tickCounter, player, 9, rightX, extraY, false, -1);
+		// 上半行
+		int topLeftStart = DoubleHotbar.getBarRowStart(DoubleHotbar.BAR_TOP_LEFT);
+		int topRightStart = DoubleHotbar.getBarRowStart(DoubleHotbar.BAR_TOP_RIGHT);
+		renderHotbarRow(context, tickCounter, player, topLeftStart, leftX, extraY, false, -1);
+		renderHotbarRow(context, tickCounter, player, topRightStart, rightX, extraY, false, -1);
 
 		// 下半动态行
 		boolean leftReal = DoubleHotbar.leftIsRealHotbar;
 		int highlightSlot = DoubleHotbar.extendedHotbarSlot % 9;
 
-		int bottomLeftStart = leftReal ? 0 : 27;
-		int bottomRightStart = leftReal ? 27 : 0;
+		int bottomLeftStart = DoubleHotbar.getBarRowStart(DoubleHotbar.BAR_BOTTOM_LEFT);
+		int bottomRightStart = DoubleHotbar.getBarRowStart(DoubleHotbar.BAR_BOTTOM_RIGHT);
 
 		renderHotbarRow(context, tickCounter, player, bottomLeftStart, leftX, realHotbarY, leftReal, highlightSlot);
 		renderHotbarRow(context, tickCounter, player, bottomRightStart, rightX, realHotbarY, !leftReal, highlightSlot);
@@ -142,10 +144,22 @@ public abstract class InGameHudMixin {
 		}
 	}
 
+	private static final int ACTIVE_BAR_TINT = 0x26FFD54A;
+	private static final int ACTIVE_BAR_BORDER = 0xCCFFD54A;
+
 	private void renderHotbarRow(DrawContext context, RenderTickCounter tickCounter, PlayerEntity player,
 								int startIndex, int x, int y, boolean isActiveRow, int highlightSlot) {
 		// 绘制行背景（182×22）
 		context.drawGuiTexture(RenderPipelines.GUI_TEXTURED, HOTBAR_TEXTURE, x, y, 182, 22);
+
+		// 高亮显示活跃（真实）的那一条底部快捷栏：半透明底色 + 1 像素内边框
+		if (isActiveRow && DHModConfig.INSTANCE.highlightActiveBar) {
+			context.fill(x, y, x + 182, y + 22, ACTIVE_BAR_TINT);
+			context.fill(x, y, x + 182, y + 1, ACTIVE_BAR_BORDER);
+			context.fill(x, y + 21, x + 182, y + 22, ACTIVE_BAR_BORDER);
+			context.fill(x, y + 1, x + 1, y + 21, ACTIVE_BAR_BORDER);
+			context.fill(x + 181, y + 1, x + 182, y + 21, ACTIVE_BAR_BORDER);
+		}
 
 		int seed = 1;
 		for (int slot = 0; slot < 9; slot++) {

@@ -33,6 +33,19 @@ public class DoubleHotbar implements ClientModInitializer {
     private static long lastBorderSwapTime = 0;
     private static final long BORDER_SWAP_COOLDOWN = 250; // 毫秒
 
+    // --- 四栏显示映射（新换行逻辑使用） ---
+    public static final int BAR_TOP_LEFT = 0;
+    public static final int BAR_TOP_RIGHT = 1;
+    public static final int BAR_BOTTOM_LEFT = 2;
+    public static final int BAR_BOTTOM_RIGHT = 3;
+
+    /**
+     * 四栏各自显示的背包行起始索引（0, 9, 18, 27），顺序：左上、右上、左下、右下。
+     * 不变量：它是 {0,9,18,27} 的一个排列，且当前活跃（真实）一侧的底栏始终显示 0（真实快捷栏）。
+     * 旧版交换方法开启时显示映射固定，不读取该数组（由旧版固定映射决定）。
+     */
+    private static final int[] barRowStarts = {18, 9, 0, 27};
+
     // --- 原模组保留字段 ---
     private static KeyBinding keyBinding;
     private static KeyBinding modifierKeyBinding;
@@ -66,6 +79,8 @@ public class DoubleHotbar implements ClientModInitializer {
             // 旁观者模式下原版用数字键/滚轮操作旁观菜单，且不能改动物品栏；
             // 模组的选格/交换逻辑整体让位，避免与旁观模式冲突或误发点击包。
             if (client.player != null && client.player.isSpectator()) return;
+            // 旧版交换方法开启时，让动态显示映射跟随旧版固定映射，保证运行中切换设置时状态一致
+            if (DHModConfig.INSTANCE.legacySwapMethod) syncBarRowStartsToLegacy();
             if (DHModConfig.INSTANCE.quadHotbar) {
                 // ========== 四行模式 ==========
                 if (DHModConfig.INSTANCE.holdToSwap) {
@@ -232,9 +247,8 @@ public class DoubleHotbar implements ClientModInitializer {
                 // 冷却中：不处理本次滚动，保持槽位不变
                 return;
             }
-            // 交换快捷栏行 (0~8) 与背包最后一行 (27~35)
-            swapTwoEntireRows(0, 27);
-            leftIsRealHotbar = newLeft;
+            // 跨边界：切换活跃侧（旧版固定与 27~35 互换；新逻辑与即将活跃的底栏所显示的行互换）
+            switchActiveSide(newLeft);
             lastBorderSwapTime = now;
         }
 
@@ -250,14 +264,25 @@ public class DoubleHotbar implements ClientModInitializer {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null || client.player.isSpectator()) return;
 
-        if (leftIsRealHotbar) {
-            // 左真实：交换 左下(0~8) ↔ 左上(18~26)，同时 右下(27~35) ↔ 右上(9~17)
-            swapTwoEntireRows(0, 18);
-            swapTwoEntireRows(27, 9);
+        if (DHModConfig.INSTANCE.legacySwapMethod) {
+            // 旧版逻辑：两列同时做实体整行交换
+            if (leftIsRealHotbar) {
+                // 左真实：交换 左下(0~8) ↔ 左上(18~26)，同时 右下(27~35) ↔ 右上(9~17)
+                swapTwoEntireRows(0, 18);
+                swapTwoEntireRows(27, 9);
+            } else {
+                // 右真实：交换 右下(0~8) ↔ 右上(9~17)，同时 左下(27~35) ↔ 左上(18~26)
+                swapTwoEntireRows(0, 9);
+                swapTwoEntireRows(27, 18);
+            }
         } else {
-            // 右真实：交换 右下(27~35) ↔ 右上(9~17)，同时 左下(0~8) ↔ 左上(18~26)
-            swapTwoEntireRows(0, 9);
-            swapTwoEntireRows(27, 18);
+            // 新逻辑（方案 C）：只对活跃列做实体整行交换，非活跃列仅翻转显示映射，不搬动物品、不发点击包
+            swapTwoEntireRows(0, barRowStarts[activeTopBar()]);
+            int inactiveTop = inactiveTopBar();
+            int inactiveBottom = inactiveBottomBar();
+            int tmp = barRowStarts[inactiveTop];
+            barRowStarts[inactiveTop] = barRowStarts[inactiveBottom];
+            barRowStarts[inactiveBottom] = tmp;
         }
         if (client.player != null) {
             client.player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
@@ -266,51 +291,101 @@ public class DoubleHotbar implements ClientModInitializer {
 
     /**
      * 四行模式：长按R时，将当前选中的槽位与上方对应的槽位交换。
-     * 左真实：左下(i) ↔ 左上(i+18)
-     * 右真实：右下(i) ↔ 右上(i+9)
+     * 目标为活跃列上方那一栏当前显示的背包行：旧版下为左 18~26 / 右 9~17，新逻辑下跟随显示映射。
      */
     private void swapSelectedSlotWithAbove() {
         MinecraftClient client = MinecraftClient.getInstance();
         if (client.player == null) return;
         int selected = extendedHotbarSlot % 9;
-        int sourceSlot, targetSlot;
-        if (leftIsRealHotbar) {
-            sourceSlot = selected;          // 左下0~8
-            targetSlot = selected + 18;     // 左上18~26
-        } else {
-            sourceSlot = selected;
-            targetSlot = selected + 9;      // 右上9~17
-        }
+        int sourceSlot = selected;
+        int targetSlot = getBarRowStart(activeTopBar()) + selected;
         swapSlots(sourceSlot, targetSlot);
         client.player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
     }
 
-        /**
-     * Ctrl + 短按 R：只交换真实快捷栏整行与对应的背包行
-     * 左真实：左下(0~8) ↔ 左上(18~26)
-     * 右真实：右下(0~8) ↔ 右上(9~17)
+    /**
+     * Ctrl + 短按 R：只交换真实快捷栏整行与活跃列上方的背包行
      */
     private void performCtrlShortSwap() {
-        if (leftIsRealHotbar) {
-            swapTwoEntireRows(0, 18);
-        } else {
-            swapTwoEntireRows(0, 9);
-        }
+        swapTwoEntireRows(0, getBarRowStart(activeTopBar()));
         MinecraftClient.getInstance().player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
     }
 
     /**
-     * Ctrl + 长按 R：只交换背包内部的两整行
-     * 左真实：最底层(27~35) ↔ 最顶层(9~17)
-     * 右真实：最底层(27~35) ↔ 中间层(18~26)
+     * Ctrl + 长按 R：只交换非活跃列的两整行（背包内部两行互换）
      */
     private void performCtrlLongSwap() {
-        if (leftIsRealHotbar) {
-            swapTwoEntireRows(27, 9);
-        } else {
-            swapTwoEntireRows(27, 18);
-        }
+        swapTwoEntireRows(getBarRowStart(inactiveBottomBar()), getBarRowStart(inactiveTopBar()));
         MinecraftClient.getInstance().player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
+    }
+
+    // ==================== 四栏显示映射与跨侧切换 ====================
+
+    /**
+     * 获取指定栏当前显示的背包行起始索引（0/9/18/27）。
+     * 旧版交换方法下返回旧版固定映射；新逻辑下返回动态显示映射。
+     */
+    public static int getBarRowStart(int bar) {
+        if (DHModConfig.INSTANCE.legacySwapMethod) {
+            switch (bar) {
+                case BAR_TOP_LEFT:
+                    return 18;
+                case BAR_TOP_RIGHT:
+                    return 9;
+                case BAR_BOTTOM_LEFT:
+                    return leftIsRealHotbar ? 0 : 27;
+                default:
+                    return leftIsRealHotbar ? 27 : 0;
+            }
+        }
+        return barRowStarts[bar];
+    }
+
+    /** 活跃（真实）底栏正上方那一栏 */
+    private static int activeTopBar() {
+        return leftIsRealHotbar ? BAR_TOP_LEFT : BAR_TOP_RIGHT;
+    }
+
+    /** 非活跃侧上方那一栏 */
+    private static int inactiveTopBar() {
+        return leftIsRealHotbar ? BAR_TOP_RIGHT : BAR_TOP_LEFT;
+    }
+
+    /** 非活跃侧底栏 */
+    private static int inactiveBottomBar() {
+        return leftIsRealHotbar ? BAR_BOTTOM_RIGHT : BAR_BOTTOM_LEFT;
+    }
+
+    /** 旧版模式下把动态映射同步回旧版固定映射，便于之后切换回新逻辑时状态一致。 */
+    private static void syncBarRowStartsToLegacy() {
+        barRowStarts[BAR_TOP_LEFT] = 18;
+        barRowStarts[BAR_TOP_RIGHT] = 9;
+        barRowStarts[BAR_BOTTOM_LEFT] = leftIsRealHotbar ? 0 : 27;
+        barRowStarts[BAR_BOTTOM_RIGHT] = leftIsRealHotbar ? 27 : 0;
+    }
+
+    /**
+     * 跨左右边界切换活跃侧。
+     * 旧版：固定把 0~8 与 27~35 整行互换（保持原有行为）。
+     * 新逻辑：把 0~8 与即将变为活跃侧的底栏当前显示的那一行整行互换，并交换左右底栏的显示映射，
+     * 使切换前后各栏视觉内容保持不变，且活跃底栏始终对应真实快捷栏 0~8。
+     */
+    private static void switchActiveSide(boolean newLeft) {
+        if (DHModConfig.INSTANCE.legacySwapMethod) {
+            swapTwoEntireRows(0, 27);
+            leftIsRealHotbar = newLeft;
+            syncBarRowStartsToLegacy();
+        } else {
+            int newActiveBottom = newLeft ? BAR_BOTTOM_LEFT : BAR_BOTTOM_RIGHT;
+            int rowToBecomeHotbar = barRowStarts[newActiveBottom];
+            if (rowToBecomeHotbar != 0) {
+                swapTwoEntireRows(0, rowToBecomeHotbar);
+            }
+            int tmp = barRowStarts[BAR_BOTTOM_LEFT];
+            barRowStarts[BAR_BOTTOM_LEFT] = barRowStarts[BAR_BOTTOM_RIGHT];
+            barRowStarts[BAR_BOTTOM_RIGHT] = tmp;
+            leftIsRealHotbar = newLeft;
+        }
     }
 
     /**
@@ -377,8 +452,7 @@ public class DoubleHotbar implements ClientModInitializer {
         if (oldLeft != newLeft) {
             long now = System.currentTimeMillis();
             if (now - lastBorderSwapTime >= BORDER_SWAP_COOLDOWN) {
-                swapTwoEntireRows(0, 27);
-                leftIsRealHotbar = newLeft;
+                switchActiveSide(newLeft);
                 lastBorderSwapTime = now;
                 //client.player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
             } else {
