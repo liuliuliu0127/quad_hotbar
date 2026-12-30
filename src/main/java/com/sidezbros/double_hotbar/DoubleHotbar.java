@@ -34,11 +34,27 @@ public class DoubleHotbar implements ClientModInitializer {
 	private static long lastBorderSwapTime = 0;
 	private static final long BORDER_SWAP_COOLDOWN = 250; // milliseconds
 
+	// --- Quad column display mapping (new swap logic) ---
+	public static final int BAR_TOP_LEFT = 0;
+	public static final int BAR_TOP_RIGHT = 1;
+	public static final int BAR_BOTTOM_LEFT = 2;
+	public static final int BAR_BOTTOM_RIGHT = 3;
+
+	/**
+	 * Inventory row start index displayed by each bar (0, 9, 18, 27), order: TL, TR, BL, BR.
+	 * Invariant: a permutation of {0,9,18,27}, and the bottom bar on the active (real) side always shows 0.
+	 * When legacy swap method is enabled the mapping is fixed and this array is not used for display.
+	 */
+	private static final int[] barRowStarts = {18, 9, 0, 27};
+
 	// --- Original mod retained fields ---
 	private static KeyMapping keyBinding;
 	private static KeyMapping modifierKeyBinding;
 	private boolean[] hotbarKeys = new boolean[10];
 	private boolean[] quadCtrlState = new boolean[9];
+	// Records whether the last number-key press actually succeeded and its selected virtual slot (for new ctrl+number double-tap)
+	private final boolean[] quadLastSelectOk = new boolean[9];
+	private final int[] quadLastSelectedSlot = new int[9];
 	private long[] timer = new long[10];
 	private boolean alreadySwapped = false;
 	// --- New fields ---
@@ -65,6 +81,10 @@ public class DoubleHotbar implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {
 			if (DHModConfig.INSTANCE.disableMod) return;
 			if (client.player == null) return;
+			// Spectator mode uses vanilla spectator menu/fly speed and cannot modify inventory: let vanilla handle everything
+			if (client.player.isSpectator()) return;
+			// Keep the dynamic display mapping in sync with the legacy fixed mapping when legacy mode is on
+			if (DHModConfig.INSTANCE.legacySwapMethod) syncBarRowStartsToLegacy();
 			if (DHModConfig.INSTANCE.quadHotbar) {
 				// ========== Quad mode ==========
 				if (DHModConfig.INSTANCE.holdToSwap) {
@@ -151,7 +171,10 @@ public class DoubleHotbar implements ClientModInitializer {
 						this.swapStack(client.player, true, 0);
 					}
 				}
-				if (DHModConfig.INSTANCE.allowDoubleTap) {
+				if (isCreativeHotbarSaveLoad(client)) {
+					// Creative mode C/X + number keys save/load hotbars in vanilla; yield double-tap swap to vanilla
+					suppressHotbarKeyHandling(client);
+				} else if (DHModConfig.INSTANCE.allowDoubleTap) {
 					for (int i = 0; i < 9; i++) {
 						if (client.options.keyHotbarSlots[i].isDown() != this.hotbarKeys[i]) {
 							this.hotbarKeys[i] = client.options.keyHotbarSlots[i].isDown();
@@ -177,7 +200,7 @@ public class DoubleHotbar implements ClientModInitializer {
 		int inventoryRow = DHModConfig.INSTANCE.inventoryRow * 9;
 		boolean playSound = false;
 
-		if (interactionManager == null || DHModConfig.INSTANCE.disableMod) {
+		if (interactionManager == null || player == null || player.isSpectator() || DHModConfig.INSTANCE.disableMod) {
 			return;
 		}
 
@@ -206,7 +229,7 @@ public class DoubleHotbar implements ClientModInitializer {
 	 */
 	public static void onMouseScroll(double amount) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null || DHModConfig.INSTANCE.disableMod || !DHModConfig.INSTANCE.quadHotbar) return;
+		if (client.player == null || client.player.isSpectator() || DHModConfig.INSTANCE.disableMod || !DHModConfig.INSTANCE.quadHotbar) return;
 
 		int oldSlot = extendedHotbarSlot;
 		// Scroll up increases slot, scroll down decreases slot
@@ -224,9 +247,8 @@ public class DoubleHotbar implements ClientModInitializer {
 				// In cooldown: ignore this scroll, keep slot unchanged
 				return;
 			}
-			// Swap hotbar row (0~8) with inventory bottom row (27~35)
-			swapTwoEntireRows(0, 27);
-			leftIsRealHotbar = newLeft;
+			// Switch active side across the border (legacy: always swaps 0-8 with 27-35; new logic: swaps with the row shown in the target bottom bar)
+			switchActiveSide(newLeft);
 			lastBorderSwapTime = now;
 		}
 
@@ -240,16 +262,23 @@ public class DoubleHotbar implements ClientModInitializer {
 	 */
 	private static void onSwapKeyPressed() {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) return;
+		if (client.player == null || client.player.isSpectator()) return;
 
-		if (leftIsRealHotbar) {
-			// Left real: swap bottom-left(0~8) ↔ top-left(18~26), simultaneously bottom-right(27~35) ↔ top-right(9~17)
-			swapTwoEntireRows(0, 18);
-			swapTwoEntireRows(27, 9);
+		if (DHModConfig.INSTANCE.legacySwapMethod) {
+			// Legacy logic: physically swap both columns
+			if (leftIsRealHotbar) {
+				// Left real: swap bottom-left(0~8) ↔ top-left(18~26), simultaneously bottom-right(27~35) ↔ top-right(9~17)
+				swapTwoEntireRows(0, 18);
+				swapTwoEntireRows(27, 9);
+			} else {
+				// Right real: swap bottom-right(0~8) ↔ top-right(9~17), simultaneously bottom-left(27~35) ↔ top-left(18~26)
+				swapTwoEntireRows(0, 9);
+				swapTwoEntireRows(27, 18);
+			}
 		} else {
-			// Right real: swap bottom-right(27~35) ↔ top-right(9~17), simultaneously bottom-left(0~8) ↔ top-left(18~26)
-			swapTwoEntireRows(0, 9);
-			swapTwoEntireRows(27, 18);
+			// New logic: only the active column is physically swapped; the inactive column is visually flipped (no item movement, no click packets)
+			swapTwoEntireRows(0, barRowStarts[activeTopBar()]);
+			flipInactiveColumnDisplay();
 		}
 		if (client.player != null) {
 			client.player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
@@ -257,60 +286,158 @@ public class DoubleHotbar implements ClientModInitializer {
 	}
 
 	/**
-	 * Quad mode: long-press R to swap the currently selected slot with the slot above it.
-	 * Left real: bottom-left(i) ↔ top-left(i+18)
-	 * Right real: bottom-right(i) ↔ top-right(i+9)
+	 * Quad mode: long-press R swaps the currently selected slot with the slot above it.
+	 * Target is the row currently displayed in the bar above the active column
+	 * (legacy: left 18~26 / right 9~17; new logic: follows the dynamic display mapping).
 	 */
 	private void swapSelectedSlotWithAbove() {
 		Minecraft client = Minecraft.getInstance();
 		if (client.player == null) return;
 		int selected = extendedHotbarSlot % 9;
-		int sourceSlot, targetSlot;
-		if (leftIsRealHotbar) {
-			sourceSlot = selected;          // bottom-left 0~8
-			targetSlot = selected + 18;     // top-left 18~26
-		} else {
-			sourceSlot = selected;
-			targetSlot = selected + 9;      // top-right 9~17
-		}
+		int sourceSlot = selected;
+		int targetSlot = getBarRowStart(activeTopBar()) + selected;
 		swapSlots(sourceSlot, targetSlot);
 		client.player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
 	}
 
 	/**
-	 * Ctrl + short press R: swap only the real hotbar row with its corresponding backpack row.
-	 * Left real: bottom-left(0~8) ↔ top-left(18~26)
-	 * Right real: bottom-right(0~8) ↔ top-right(9~17)
+	 * Ctrl + short press R: swap only the real hotbar row with the row above the active column
 	 */
 	private void performCtrlShortSwap() {
-		if (leftIsRealHotbar) {
-			swapTwoEntireRows(0, 18);
-		} else {
-			swapTwoEntireRows(0, 9);
-		}
+		swapTwoEntireRows(0, getBarRowStart(activeTopBar()));
 		if (Minecraft.getInstance().player != null) {
 			Minecraft.getInstance().player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
 		}
 	}
 
 	/**
-	 * Ctrl + long press R: swap only the two internal backpack rows.
-	 * Left real: bottom-most(27~35) ↔ top-most(9~17)
-	 * Right real: bottom-most(27~35) ↔ middle(18~26)
+	 * Ctrl + long press R: swap the two rows of the inactive column.
+	 * Legacy: physically swaps the two internal backpack rows.
+	 * New logic: only flips the display mapping of the inactive column (no item movement, no click packets).
 	 */
 	private void performCtrlLongSwap() {
-		if (leftIsRealHotbar) {
-			swapTwoEntireRows(27, 9);
+		if (DHModConfig.INSTANCE.legacySwapMethod) {
+			swapTwoEntireRows(getBarRowStart(inactiveBottomBar()), getBarRowStart(inactiveTopBar()));
 		} else {
-			swapTwoEntireRows(27, 18);
+			flipInactiveColumnDisplay();
 		}
 		if (Minecraft.getInstance().player != null) {
 			Minecraft.getInstance().player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
 		}
 	}
 
+	/** Visually flip the top/bottom bars of the inactive column only (no item movement, no click packets) */
+	private static void flipInactiveColumnDisplay() {
+		int inactiveTop = inactiveTopBar();
+		int inactiveBottom = inactiveBottomBar();
+		int tmp = barRowStarts[inactiveTop];
+		barRowStarts[inactiveTop] = barRowStarts[inactiveBottom];
+		barRowStarts[inactiveBottom] = tmp;
+	}
+
+	// ==================== Quad display mapping & cross-side switching ====================
+
+	/**
+	 * Get the inventory row start index (0/9/18/27) currently displayed by the given bar.
+	 * Under legacy swap method returns the legacy fixed mapping; otherwise the dynamic mapping.
+	 */
+	public static int getBarRowStart(int bar) {
+		if (DHModConfig.INSTANCE.legacySwapMethod) {
+			switch (bar) {
+				case BAR_TOP_LEFT:
+					return 18;
+				case BAR_TOP_RIGHT:
+					return 9;
+				case BAR_BOTTOM_LEFT:
+					return leftIsRealHotbar ? 0 : 27;
+				default:
+					return leftIsRealHotbar ? 27 : 0;
+			}
+		}
+		return barRowStarts[bar];
+	}
+
+	/** Bar directly above the active (real) bottom bar */
+	private static int activeTopBar() {
+		return leftIsRealHotbar ? BAR_TOP_LEFT : BAR_TOP_RIGHT;
+	}
+
+	/** Top bar of the inactive column */
+	private static int inactiveTopBar() {
+		return leftIsRealHotbar ? BAR_TOP_RIGHT : BAR_TOP_LEFT;
+	}
+
+	/** Bottom bar of the inactive column */
+	private static int inactiveBottomBar() {
+		return leftIsRealHotbar ? BAR_BOTTOM_RIGHT : BAR_BOTTOM_LEFT;
+	}
+
+	/** Sync the dynamic mapping to the legacy fixed mapping (keeps state consistent when switching settings at runtime) */
+	private static void syncBarRowStartsToLegacy() {
+		barRowStarts[BAR_TOP_LEFT] = 18;
+		barRowStarts[BAR_TOP_RIGHT] = 9;
+		barRowStarts[BAR_BOTTOM_LEFT] = leftIsRealHotbar ? 0 : 27;
+		barRowStarts[BAR_BOTTOM_RIGHT] = leftIsRealHotbar ? 27 : 0;
+	}
+
+	/**
+	 * Switch the active side across the left/right border.
+	 * Legacy: always swaps rows 0~8 and 27~35.
+	 * New logic: swaps 0~8 with the row currently displayed in the bottom bar that is about to become active,
+	 * and swaps the left/right bottom display mappings so visuals stay continuous while the active bottom bar is always the real hotbar 0~8.
+	 */
+	private static void switchActiveSide(boolean newLeft) {
+		if (DHModConfig.INSTANCE.legacySwapMethod) {
+			swapTwoEntireRows(0, 27);
+			leftIsRealHotbar = newLeft;
+			syncBarRowStartsToLegacy();
+		} else {
+			int newActiveBottom = newLeft ? BAR_BOTTOM_LEFT : BAR_BOTTOM_RIGHT;
+			int rowToBecomeHotbar = barRowStarts[newActiveBottom];
+			if (rowToBecomeHotbar != 0) {
+				swapTwoEntireRows(0, rowToBecomeHotbar);
+			}
+			int tmp = barRowStarts[BAR_BOTTOM_LEFT];
+			barRowStarts[BAR_BOTTOM_LEFT] = barRowStarts[BAR_BOTTOM_RIGHT];
+			barRowStarts[BAR_BOTTOM_RIGHT] = tmp;
+			leftIsRealHotbar = newLeft;
+		}
+	}
+
+	/**
+	 * Whether the vanilla creative "save/load hotbar" key combo is active:
+	 * creative mode, no screen open, and holding the save or load activator key.
+	 */
+	public static boolean isCreativeHotbarSaveLoad(Minecraft client) {
+		if (client.player == null || client.screen != null || !client.player.isCreative()) return false;
+		return client.options.keySaveHotbarActivator.isDown() || client.options.keyLoadHotbarActivator.isDown();
+	}
+
+	/**
+	 * Sync number-key edge state without triggering mod logic while vanilla handles the keys,
+	 * and reset timers so a stale double-tap cannot fire later.
+	 */
+	private void suppressHotbarKeyHandling(Minecraft client) {
+		boolean ctrlDown = modifierKeyBinding.isDown();
+		for (int i = 0; i < 9; i++) {
+			boolean pressed = client.options.keyHotbarSlots[i].isDown();
+			if (pressed != hotbarKeys[i]) {
+				hotbarKeys[i] = pressed;
+				timer[i] = 0;
+				quadCtrlState[i] = ctrlDown;
+				quadLastSelectOk[i] = false;
+			}
+		}
+	}
+
 	private void handleQuadHotbarKeybinds(Minecraft client) {
 		if (client.player == null) return;
+		// Creative mode C(save)/X(load) + number keys is vanilla's hotbar save/load feature: yield to vanilla,
+		// otherwise crossing sides would swap rows 0~8 and 27~35 and save/load the wrong row.
+		if (isCreativeHotbarSaveLoad(client)) {
+			suppressHotbarKeyHandling(client);
+			return;
+		}
 		boolean ctrlDown = modifierKeyBinding.isDown();
 
 		for (int i = 0; i < 9; i++) {
@@ -319,34 +446,67 @@ public class DoubleHotbar implements ClientModInitializer {
 				hotbarKeys[i] = isPressed;
 				if (isPressed) {
 					long now = Instant.now().toEpochMilli();
-					if (now - timer[i] < DHModConfig.INSTANCE.doubleTapWindow && ctrlDown == quadCtrlState[i]) {
-						selectSlot(i, ctrlDown, true);  // Double-click
-					} else {
-						selectSlot(i, ctrlDown, false); // Single click
+					boolean doubleTap = DHModConfig.INSTANCE.allowDoubleTap
+							&& now - timer[i] < DHModConfig.INSTANCE.doubleTapWindow
+							&& ctrlDown == quadCtrlState[i];
+					boolean handled = false;
+
+					if (doubleTap && !DHModConfig.INSTANCE.legacyNumberKeys && ctrlDown) {
+						// New number-key logic: modifier+number double-tap directly swaps slot i of the target bar
+						// (the previously inactive bar the first press pointed to) with the slot directly above it
+						if (quadLastSelectOk[i] && extendedHotbarSlot == quadLastSelectedSlot[i]
+								&& extendedHotbarSlot % 9 == i) {
+							swapSelectedSlotWithAbove();
+							handled = true;
+						}
 					}
-					timer[i] = now;
+
+					if (!handled) {
+						// If the first press was blocked by cross-side cooldown, treat the second press as a single-press retry
+						boolean doubleClick = doubleTap
+								&& (DHModConfig.INSTANCE.legacyNumberKeys || !ctrlDown);
+						boolean ok = selectSlot(i, ctrlDown, doubleClick);
+						quadLastSelectOk[i] = ok;
+						quadLastSelectedSlot[i] = extendedHotbarSlot;
+					} else {
+						quadLastSelectOk[i] = true;
+						quadLastSelectedSlot[i] = extendedHotbarSlot;
+					}
+
+					timer[i] = handled ? 0 : now;
 					quadCtrlState[i] = ctrlDown;
 				}
 			}
 		}
 	}
 
-	private void selectSlot(int keyIndex, boolean ctrl, boolean doubleClick) {
+	/**
+	 * Select the slot for a number key.
+	 * Legacy number keys: number keys always select the left bar (0~8), modifier+number keys always the right bar (9~17).
+	 * New logic: number keys select slot keyIndex of the active hotbar; modifier+number keys switch to slot keyIndex of the other (inactive) hotbar.
+	 * @return whether selection succeeded (false if spectator or blocked by cross-side cooldown)
+	 */
+	private boolean selectSlot(int keyIndex, boolean ctrl, boolean doubleClick) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.player == null) return;
+		if (client.player == null || client.player.isSpectator()) return false;
 
-		int targetSlot = ctrl ? keyIndex + 9 : keyIndex;
+		int targetSlot;
+		if (DHModConfig.INSTANCE.legacyNumberKeys) {
+			targetSlot = ctrl ? keyIndex + 9 : keyIndex;
+		} else {
+			boolean targetLeft = ctrl ? !leftIsRealHotbar : leftIsRealHotbar;
+			targetSlot = (targetLeft ? 0 : 9) + keyIndex;
+		}
 		boolean oldLeft = extendedHotbarSlot < 9;
 		boolean newLeft = targetSlot < 9;
 
 		if (oldLeft != newLeft) {
 			long now = System.currentTimeMillis();
 			if (now - lastBorderSwapTime >= BORDER_SWAP_COOLDOWN) {
-				swapTwoEntireRows(0, 27);
-				leftIsRealHotbar = newLeft;
+				switchActiveSide(newLeft);
 				lastBorderSwapTime = now;
 			} else {
-				return; // In cooldown, ignore
+				return false; // In cooldown, ignore
 			}
 		}
 
@@ -356,6 +516,7 @@ public class DoubleHotbar implements ClientModInitializer {
 		if (doubleClick) {
 			swapSelectedSlotWithAbove(); // Double-click: swap with slot above
 		}
+		return true;
 	}
 
 	// ==================== Low-level slot operations ====================
@@ -378,7 +539,8 @@ public class DoubleHotbar implements ClientModInitializer {
 	 */
 	private static void swapSlots(int slotA, int slotB) {
 		Minecraft client = Minecraft.getInstance();
-		if (client.screen != null || client.gameMode == null || client.player == null) return;
+		if (client.screen != null || client.gameMode == null || client.player == null
+				|| client.player.isSpectator()) return;
 		AbstractContainerMenu handler = client.player.containerMenu;
 		if (handler == null) return;
 		int syncId = handler.containerId;

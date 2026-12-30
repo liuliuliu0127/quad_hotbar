@@ -79,14 +79,17 @@ public abstract class InGameHudMixin {
 		int realHotbarY = DHModConfig.INSTANCE.reverseBars ? topY : bottomY;
 		int extraY = DHModConfig.INSTANCE.reverseBars ? bottomY : topY;
 
-		renderHotbarRow(graphics, tickCounter, player, 18, leftX, extraY, false, -1);
-		renderHotbarRow(graphics, tickCounter, player, 9, rightX, extraY, false, -1);
+		// Top row
+		int topLeftStart = DoubleHotbar.getBarRowStart(DoubleHotbar.BAR_TOP_LEFT);
+		int topRightStart = DoubleHotbar.getBarRowStart(DoubleHotbar.BAR_TOP_RIGHT);
+		renderHotbarRow(graphics, tickCounter, player, topLeftStart, leftX, extraY, false, -1);
+		renderHotbarRow(graphics, tickCounter, player, topRightStart, rightX, extraY, false, -1);
 
 		boolean leftReal = DoubleHotbar.leftIsRealHotbar;
 		int highlightSlot = DoubleHotbar.extendedHotbarSlot % 9;
 
-		int bottomLeftStart = leftReal ? 0 : 27;
-		int bottomRightStart = leftReal ? 27 : 0;
+		int bottomLeftStart = DoubleHotbar.getBarRowStart(DoubleHotbar.BAR_BOTTOM_LEFT);
+		int bottomRightStart = DoubleHotbar.getBarRowStart(DoubleHotbar.BAR_BOTTOM_RIGHT);
 
 		renderHotbarRow(graphics, tickCounter, player, bottomLeftStart, leftX, realHotbarY, leftReal, highlightSlot);
 		renderHotbarRow(graphics, tickCounter, player, bottomRightStart, rightX, realHotbarY, !leftReal, highlightSlot);
@@ -148,6 +151,11 @@ public abstract class InGameHudMixin {
 	                             int startIndex, int x, int y, boolean isActiveRow, int highlightSlot) {
 		graphics.blitSprite(RenderPipelines.GUI_TEXTURED, HOTBAR_SPRITE, 182, 22, 0, 0, x, y, 182, 22);
 
+		// Highlight the active (real) bottom bar in quad mode: overlay a translucent white tint so the background looks whiter
+		if (isActiveRow && DHModConfig.INSTANCE.quadHotbar && DHModConfig.INSTANCE.highlightActiveBar) {
+			graphics.fill(x, y, x + 182, y + 22, 0x40FFFFFF);
+		}
+
 		int seed = 1;
 		for (int slot = 0; slot < 9; slot++) {
 			int itemX = x + slot * 20 + 3;
@@ -200,6 +208,9 @@ public abstract class InGameHudMixin {
 		target = "Lnet/minecraft/client/multiplayer/MultiPlayerGameMode;canHurtPlayer()Z"))
 	public void shiftStatusBars(GuiGraphicsExtractor graphics, DeltaTracker tickCounter, CallbackInfo info) {
 		try {
+			// Spectator mode uses vanilla HUD untouched: no offset at all
+			Minecraft spectatorCheck = Minecraft.getInstance();
+			if (spectatorCheck.player == null || spectatorCheck.player.isSpectator()) return;
 			if (!DHModConfig.INSTANCE.displayDoubleHotbar || DHModConfig.INSTANCE.disableMod) return;
 			if (getCameraPlayer() == null || getCameraPlayer().isSpectator()) return;
 
@@ -218,6 +229,9 @@ public abstract class InGameHudMixin {
 	@Inject(method = "extractHotbarAndDecorations", at = @At("TAIL"))
 	public void returnStatusBars(GuiGraphicsExtractor graphics, DeltaTracker tickCounter, CallbackInfo info) {
 		try {
+			// Spectator mode uses vanilla HUD untouched: no offset at all
+			Minecraft spectatorCheck = Minecraft.getInstance();
+			if (spectatorCheck.player == null || spectatorCheck.player.isSpectator()) return;
 			if (!DHModConfig.INSTANCE.displayDoubleHotbar || DHModConfig.INSTANCE.disableMod) return;
 			if (getCameraPlayer() == null || getCameraPlayer().isSpectator()) return;
 

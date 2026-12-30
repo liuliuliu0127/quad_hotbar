@@ -22,10 +22,12 @@ public class MouseMixin {
 		Minecraft client = Minecraft.getInstance();
 		// Only handle events when player exists and no other screen is open
 		// (The window == client.getWindow().window check is implicit — Minecraft only has one window)
+		// In spectator mode scroll belongs to vanilla (spectator menu cycling / fly speed), do not intercept
 		if (DHModConfig.INSTANCE.quadHotbar &&
 			!DHModConfig.INSTANCE.disableMod &&
 			client.screen == null &&
-			client.player != null) {
+			client.player != null &&
+			!client.player.isSpectator()) {
 			// Pass vertical scroll amount (positive = up, negative = down) to core logic
 			DoubleHotbar.onMouseScroll(vertical);
 			// Cancel vanilla hotbar switching, fully handled by us
