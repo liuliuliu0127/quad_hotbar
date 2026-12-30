@@ -9,6 +9,7 @@
   	"InGameHudMixin",
   	"AbstractClientPlayerEntityMixin",
     "MouseMixin",
+    "KeyBindingMixin",
     "HandledScreenMixin"
   ],
   "injectors": {

@@ -1,5 +1,6 @@
 {
   "key.category.double_hotbar.keybinds": "四重快捷栏",
+  "key.categories.double_hotbar": "四重快捷栏",
   "key.double_hotbar.swap": "交换快捷栏",
   "subtitles.double_hotbar.woosh": "快捷栏：切换音效",
   "text.autoconfig.double_hotbar.option.disableMod": "禁用模组",

@@ -1,5 +1,6 @@
 {
   "key.category.double_hotbar.keybinds": "Quad Hotbar",
+  "key.categories.double_hotbar": "Quad Hotbar",
   "key.double_hotbar.swap": "Swap Hotbars",
   "subtitles.double_hotbar.woosh": "Hotbar Woosh",
   "text.autoconfig.double_hotbar.option.disableMod": "Disable Mod",

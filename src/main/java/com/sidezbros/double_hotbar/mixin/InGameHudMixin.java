@@ -8,6 +8,7 @@ import net.minecraft.client.gui.DrawableHelper;
 import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.option.AttackIndicator;
 import net.minecraft.client.util.math.MatrixStack;
+import net.minecraft.entity.JumpingMount;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Arm;
@@ -222,32 +223,100 @@ public abstract class InGameHudMixin extends DrawableHelper {
 		}
 	}
 
-	// ============= 状态栏位置调整 =============
+	// ============= 状态栏与底部 HUD 位置调整 =============
+
+	/** 底部 HUD（状态栏、经验条、坐骑条、物品名称提示等）需要上移的像素数 */
+	@Unique
+	private int getHudShiftOffset() {
+		if (DHModConfig.INSTANCE.quadHotbar) {
+			return DHModConfig.INSTANCE.shift + 22;
+		}
+		return 21 + DHModConfig.INSTANCE.shift;
+	}
+
+	/** 是否需要对底部 HUD 应用上移（旁观者模式保持原版不动） */
+	@Unique
+	private boolean shouldShiftBottomHud() {
+		if (!DHModConfig.INSTANCE.displayDoubleHotbar || DHModConfig.INSTANCE.disableMod) return false;
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.player == null || client.player.isSpectator()) return false;
+		return getCameraPlayer() != null && !getCameraPlayer().isSpectator();
+	}
+
 	@Inject(method = "renderStatusBars", at = @At("HEAD"))
 	public void shiftStatusBars(MatrixStack matrices, CallbackInfo info) {
-		// 旁观者模式下完全走原版 HUD，不做任何位移
-		MinecraftClient client = MinecraftClient.getInstance();
-		if (client.player == null || client.player.isSpectator()) return;
-		if (DHModConfig.INSTANCE.displayDoubleHotbar && !DHModConfig.INSTANCE.disableMod
-				&& getCameraPlayer() != null && !getCameraPlayer().isSpectator()) {
-			int offset;
-			if (DHModConfig.INSTANCE.quadHotbar) {
-				offset = DHModConfig.INSTANCE.shift + 22;
-			} else {
-				offset = 21 + DHModConfig.INSTANCE.shift;
-			}
+		if (shouldShiftBottomHud()) {
 			matrices.push();
-			matrices.translate(0, -offset, 0);
+			matrices.translate(0, -getHudShiftOffset(), 0);
 		}
 	}
 
 	@Inject(method = "renderStatusBars", at = @At("TAIL"))
 	public void returnStatusBars(MatrixStack matrices, CallbackInfo info) {
-		// 旁观者模式下完全走原版 HUD，不做任何位移
-		MinecraftClient client = MinecraftClient.getInstance();
-		if (client.player == null || client.player.isSpectator()) return;
-		if (DHModConfig.INSTANCE.displayDoubleHotbar && !DHModConfig.INSTANCE.disableMod
-				&& getCameraPlayer() != null && !getCameraPlayer().isSpectator()) {
+		if (shouldShiftBottomHud()) {
+			matrices.pop();
+		}
+	}
+
+	// 1.19.4 中经验条/等级、坐骑生命、坐骑跳跃条、手持物品名称都在 renderStatusBars 之外单独绘制，
+	// 若不上移会与四重快捷栏的上排重叠（经验条会横穿第一排格子），这里逐个补上同样的位移。
+
+	@Inject(method = "renderExperienceBar", at = @At("HEAD"))
+	public void shiftExperienceBar(MatrixStack matrices, int x, CallbackInfo info) {
+		if (shouldShiftBottomHud()) {
+			matrices.push();
+			matrices.translate(0, -getHudShiftOffset(), 0);
+		}
+	}
+
+	@Inject(method = "renderExperienceBar", at = @At("TAIL"))
+	public void returnExperienceBar(MatrixStack matrices, int x, CallbackInfo info) {
+		if (shouldShiftBottomHud()) {
+			matrices.pop();
+		}
+	}
+
+	@Inject(method = "renderMountJumpBar", at = @At("HEAD"))
+	public void shiftMountJumpBar(JumpingMount mount, MatrixStack matrices, int x, CallbackInfo info) {
+		if (shouldShiftBottomHud()) {
+			matrices.push();
+			matrices.translate(0, -getHudShiftOffset(), 0);
+		}
+	}
+
+	@Inject(method = "renderMountJumpBar", at = @At("TAIL"))
+	public void returnMountJumpBar(JumpingMount mount, MatrixStack matrices, int x, CallbackInfo info) {
+		if (shouldShiftBottomHud()) {
+			matrices.pop();
+		}
+	}
+
+	@Inject(method = "renderMountHealth", at = @At("HEAD"))
+	public void shiftMountHealth(MatrixStack matrices, CallbackInfo info) {
+		if (shouldShiftBottomHud()) {
+			matrices.push();
+			matrices.translate(0, -getHudShiftOffset(), 0);
+		}
+	}
+
+	@Inject(method = "renderMountHealth", at = @At("TAIL"))
+	public void returnMountHealth(MatrixStack matrices, CallbackInfo info) {
+		if (shouldShiftBottomHud()) {
+			matrices.pop();
+		}
+	}
+
+	@Inject(method = "renderHeldItemTooltip", at = @At("HEAD"))
+	public void shiftHeldItemTooltip(MatrixStack matrices, CallbackInfo info) {
+		if (shouldShiftBottomHud()) {
+			matrices.push();
+			matrices.translate(0, -getHudShiftOffset(), 0);
+		}
+	}
+
+	@Inject(method = "renderHeldItemTooltip", at = @At("TAIL"))
+	public void returnHeldItemTooltip(MatrixStack matrices, CallbackInfo info) {
+		if (shouldShiftBottomHud()) {
 			matrices.pop();
 		}
 	}
