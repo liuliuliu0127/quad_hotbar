@@ -9,10 +9,12 @@ import net.minecraft.client.gui.hud.InGameHud;
 import net.minecraft.client.option.AttackIndicator;
 import net.minecraft.client.util.math.MatrixStack;
 import net.minecraft.entity.JumpingMount;
+import net.minecraft.entity.attribute.EntityAttributes;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Arm;
 import net.minecraft.util.Identifier;
+import net.minecraft.util.math.MathHelper;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -310,7 +312,7 @@ public abstract class InGameHudMixin extends DrawableHelper {
 	public void shiftHeldItemTooltip(MatrixStack matrices, CallbackInfo info) {
 		if (shouldShiftBottomHud()) {
 			matrices.push();
-			matrices.translate(0, -getHudShiftOffset(), 0);
+			matrices.translate(0, -(getHudShiftOffset() + getTooltipExtraShift()), 0);
 		}
 	}
 
@@ -319,6 +321,42 @@ public abstract class InGameHudMixin extends DrawableHelper {
 		if (shouldShiftBottomHud()) {
 			matrices.pop();
 		}
+	}
+
+	/**
+	 * 与主分支 fixTooltipYForStatusBars 等价的逻辑：
+	 * 手持物品名称若会压到生命值/吸收生命/护甲条，则额外上移到状态栏上方，
+	 * 但相对状态栏底部最多上移 tooltipOffset 像素。
+	 */
+	@Unique
+	private int getTooltipExtraShift() {
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.player == null || client.interactionManager == null) return 0;
+		if (DHModConfig.INSTANCE.disableMod || !client.interactionManager.hasStatusBars()) return 0;
+
+		PlayerEntity player = client.player;
+		int baseY = scaledHeight - 59;
+		int barBottomY = scaledHeight - 39;
+
+		float maxHealth = (float) player.getAttributeValue(EntityAttributes.GENERIC_MAX_HEALTH);
+		float absorption = player.getAbsorptionAmount();
+		int healthRows = MathHelper.ceil((maxHealth + absorption) / 2.0F / 10.0F);
+		int lineHeight = Math.max(10 - (healthRows - 2), 3);
+		int healthTop = barBottomY - (healthRows - 1) * lineHeight;
+
+		int armor = player.getArmor();
+		int statusTop = armor > 0 ? healthTop - 10 : healthTop;
+
+		int tooltipBottom = baseY + 9;
+		if (tooltipBottom > statusTop) {
+			int newY = statusTop - 9 - 2;
+			int minY = barBottomY - DHModConfig.INSTANCE.tooltipOffset;
+			if (newY < minY) {
+				newY = minY;
+			}
+			return baseY - newY;
+		}
+		return 0;
 	}
 
 }
