@@ -21,11 +21,13 @@ public class MouseMixin {
     private void onMouseScroll(long window, double horizontal, double vertical, CallbackInfo ci) {
         MinecraftClient client = MinecraftClient.getInstance();
         // 只处理当前游戏窗口的鼠标事件，并且确保玩家存在且没有打开其他界面
+        // 旁观者模式下滚轮归原版（切换旁观菜单/调整飞行速度），不拦截
         if (DHModConfig.INSTANCE.quadHotbar && 
             !DHModConfig.INSTANCE.disableMod && 
             window == client.getWindow().getHandle() && 
             client.currentScreen == null && 
-            client.player != null) {
+            client.player != null &&
+            !client.player.isSpectator()) {
             // 将垂直滚动量（正为向上滚，负为向下滚）传入核心逻辑
             DoubleHotbar.onMouseScroll(vertical);
             // 取消原版的快捷栏切换，完全由我们接管

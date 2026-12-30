@@ -76,16 +76,18 @@ public abstract class InGameHudMixin extends DrawableHelper {
 		matrices.push();
 		matrices.translate(0, 0, -90);
 
-		// 上半固定行 (inventory rows 18, 9)
-		renderHotbarBg(matrices, 18, leftX, extraY, false, -1);
-		renderHotbarBg(matrices, 9, rightX, extraY, false, -1);
+		// 上半行
+		int topLeftStart = DoubleHotbar.getBarRowStart(DoubleHotbar.BAR_TOP_LEFT);
+		int topRightStart = DoubleHotbar.getBarRowStart(DoubleHotbar.BAR_TOP_RIGHT);
+		renderHotbarBg(matrices, topLeftStart, leftX, extraY, false, -1);
+		renderHotbarBg(matrices, topRightStart, rightX, extraY, false, -1);
 
-		// 下半动态行 (real hotbar + other row)
+		// 下半动态行
 		boolean leftReal = DoubleHotbar.leftIsRealHotbar;
 		int highlightSlot = DoubleHotbar.extendedHotbarSlot % 9;
 
-		int bottomLeftStart = leftReal ? 0 : 27;
-		int bottomRightStart = leftReal ? 27 : 0;
+		int bottomLeftStart = DoubleHotbar.getBarRowStart(DoubleHotbar.BAR_BOTTOM_LEFT);
+		int bottomRightStart = DoubleHotbar.getBarRowStart(DoubleHotbar.BAR_BOTTOM_RIGHT);
 
 		renderHotbarBg(matrices, bottomLeftStart, leftX, realHotbarY, leftReal, highlightSlot);
 		renderHotbarBg(matrices, bottomRightStart, rightX, realHotbarY, !leftReal, highlightSlot);
@@ -111,8 +113,8 @@ public abstract class InGameHudMixin extends DrawableHelper {
 		// --- Draw items (outside push/pop, like vanilla) ---
 		int seed = 1;
 		// Top rows
-		seed = renderItems(matrices, tickDelta, player, 18, leftX, extraY, false, -1, seed);
-		seed = renderItems(matrices, tickDelta, player, 9, rightX, extraY, false, -1, seed);
+		seed = renderItems(matrices, tickDelta, player, topLeftStart, leftX, extraY, false, -1, seed);
+		seed = renderItems(matrices, tickDelta, player, topRightStart, rightX, extraY, false, -1, seed);
 		// Bottom rows
 		seed = renderItems(matrices, tickDelta, player, bottomLeftStart, leftX, realHotbarY, leftReal, highlightSlot, seed);
 		renderItems(matrices, tickDelta, player, bottomRightStart, rightX, realHotbarY, !leftReal, highlightSlot, seed);
@@ -146,6 +148,11 @@ public abstract class InGameHudMixin extends DrawableHelper {
 	private void renderHotbarBg(MatrixStack matrices, int startIndex, int x, int y,
 								 boolean isActiveRow, int highlightSlot) {
 		DrawableHelper.drawTexture(matrices, x, y, 0, 0, 182, 22);
+
+		// 高亮显示活跃（真实）的那一条底部快捷栏：仅让背景贴图叠一层半透明白色、显得更泛白
+		if (isActiveRow && DHModConfig.INSTANCE.quadHotbar && DHModConfig.INSTANCE.highlightActiveBar) {
+			fill(matrices, x, y, x + 182, y + 22, 0x40FFFFFF);
+		}
 
 		// Selection highlight (UV 0,22; 24×22)
 		if (isActiveRow && highlightSlot >= 0 && highlightSlot < 9) {
@@ -218,6 +225,9 @@ public abstract class InGameHudMixin extends DrawableHelper {
 	// ============= 状态栏位置调整 =============
 	@Inject(method = "renderStatusBars", at = @At("HEAD"))
 	public void shiftStatusBars(MatrixStack matrices, CallbackInfo info) {
+		// 旁观者模式下完全走原版 HUD，不做任何位移
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.player == null || client.player.isSpectator()) return;
 		if (DHModConfig.INSTANCE.displayDoubleHotbar && !DHModConfig.INSTANCE.disableMod
 				&& getCameraPlayer() != null && !getCameraPlayer().isSpectator()) {
 			int offset;
@@ -233,6 +243,9 @@ public abstract class InGameHudMixin extends DrawableHelper {
 
 	@Inject(method = "renderStatusBars", at = @At("TAIL"))
 	public void returnStatusBars(MatrixStack matrices, CallbackInfo info) {
+		// 旁观者模式下完全走原版 HUD，不做任何位移
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.player == null || client.player.isSpectator()) return;
 		if (DHModConfig.INSTANCE.displayDoubleHotbar && !DHModConfig.INSTANCE.disableMod
 				&& getCameraPlayer() != null && !getCameraPlayer().isSpectator()) {
 			matrices.pop();
