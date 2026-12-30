@@ -15,6 +15,8 @@
   "text.autoconfig.double_hotbar.option.useSwapForHotbar": "SWAP for Hotbar Exchanges",
   "text.autoconfig.double_hotbar.option.legacySwapMethod": "Legacy Swap Method",
   "text.autoconfig.double_hotbar.option.legacySwapMethod.@Tooltip": "When enabled, row swap via R uses the old logic (swaps both columns). When disabled, only the active column is swapped and the other column is visually flipped without moving items",
+  "text.autoconfig.double_hotbar.option.legacyNumberKeys": "Enable Legacy Number Keys",
+  "text.autoconfig.double_hotbar.option.legacyNumberKeys.@Tooltip": "When enabled, number keys always select the left bar and modifier+number keys select the right bar (old logic); when disabled, number keys select the corresponding slot of the active hotbar and modifier+number keys switch to the corresponding slot of the other (inactive) hotbar",
   "text.autoconfig.double_hotbar.option.doubleTapWindow": "Double Tap Window (ms)",
   "text.autoconfig.double_hotbar.option.holdToSwap": "Enable Hold to Swap",
   "text.autoconfig.double_hotbar.option.holdTime": "Hold to Swap Time (ms)",

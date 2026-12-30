@@ -45,6 +45,9 @@ public class DHModConfig implements ConfigData {
     @ConfigEntry.Gui.Tooltip
     public boolean legacySwapMethod = false;        // 旧版交换方法：R 整行交换同时交换左右两列；关闭则使用新逻辑（只换活跃列，另一列仅视觉翻转）
 
+    @ConfigEntry.Gui.Tooltip
+    public boolean legacyNumberKeys = false;        // 启用旧版数字快捷键：数字键固定选左栏、辅助键+数字键固定选右栏；关闭时数字键选活跃栏、辅助键+数字键选另一侧栏
+
     @ConfigEntry.BoundedDiscrete(min = 50, max = 1000)
     public int holdTime = 200;                      // 长按判定时间（毫秒）
 

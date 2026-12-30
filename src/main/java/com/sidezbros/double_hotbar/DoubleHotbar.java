@@ -51,6 +51,9 @@ public class DoubleHotbar implements ClientModInitializer {
     private static KeyBinding modifierKeyBinding;
     private boolean[] hotbarKeys = new boolean[10];
     private boolean[] quadCtrlState = new boolean[9];
+    // 新数字键逻辑下记录上一次数字键是否真正选中成功及选中的虚拟槽位，用于辅助键+数字键双击判定
+    private final boolean[] quadLastSelectOk = new boolean[9];
+    private final int[] quadLastSelectedSlot = new int[9];
     private long[] timer = new long[10];
     private boolean alreadySwapped = false;
     // --- 新增 ---
@@ -278,11 +281,7 @@ public class DoubleHotbar implements ClientModInitializer {
         } else {
             // 新逻辑（方案 C）：只对活跃列做实体整行交换，非活跃列仅翻转显示映射，不搬动物品、不发点击包
             swapTwoEntireRows(0, barRowStarts[activeTopBar()]);
-            int inactiveTop = inactiveTopBar();
-            int inactiveBottom = inactiveBottomBar();
-            int tmp = barRowStarts[inactiveTop];
-            barRowStarts[inactiveTop] = barRowStarts[inactiveBottom];
-            barRowStarts[inactiveBottom] = tmp;
+            flipInactiveColumnDisplay();
         }
         if (client.player != null) {
             client.player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
@@ -312,11 +311,26 @@ public class DoubleHotbar implements ClientModInitializer {
     }
 
     /**
-     * Ctrl + 长按 R：只交换非活跃列的两整行（背包内部两行互换）
+     * Ctrl + 长按 R：交换非活跃列的两整行。
+     * 旧版：物理交换这两整行物品（背包内部两行真实互换）。
+     * 新逻辑：只翻转非活跃列上下两栏的显示映射，不移动物品、不发点击包。
      */
     private void performCtrlLongSwap() {
-        swapTwoEntireRows(getBarRowStart(inactiveBottomBar()), getBarRowStart(inactiveTopBar()));
+        if (DHModConfig.INSTANCE.legacySwapMethod) {
+            swapTwoEntireRows(getBarRowStart(inactiveBottomBar()), getBarRowStart(inactiveTopBar()));
+        } else {
+            flipInactiveColumnDisplay();
+        }
         MinecraftClient.getInstance().player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
+    }
+
+    /** 仅翻转非活跃列上下两栏的显示映射（不移动物品、不发点击包） */
+    private static void flipInactiveColumnDisplay() {
+        int inactiveTop = inactiveTopBar();
+        int inactiveBottom = inactiveBottomBar();
+        int tmp = barRowStarts[inactiveTop];
+        barRowStarts[inactiveTop] = barRowStarts[inactiveBottom];
+        barRowStarts[inactiveBottom] = tmp;
     }
 
     // ==================== 四栏显示映射与跨侧切换 ====================
@@ -409,6 +423,7 @@ public class DoubleHotbar implements ClientModInitializer {
                 hotbarKeys[i] = pressed;
                 timer[i] = 0;
                 quadCtrlState[i] = ctrlDown;
+                quadLastSelectOk[i] = false;
             }
         }
     }
@@ -429,23 +444,57 @@ public class DoubleHotbar implements ClientModInitializer {
                 hotbarKeys[i] = isPressed;
                 if (isPressed) {
                     long now = Instant.now().toEpochMilli();
-                    if (now - timer[i] < DHModConfig.INSTANCE.doubleTapWindow && ctrlDown == quadCtrlState[i]) {
-                        selectSlot(i, ctrlDown, true);  // 双击
-                    } else {
-                        selectSlot(i, ctrlDown, false); // 单击
+                    boolean doubleTap = DHModConfig.INSTANCE.allowDoubleTap
+                            && now - timer[i] < DHModConfig.INSTANCE.doubleTapWindow
+                            && ctrlDown == quadCtrlState[i];
+                    boolean handled = false;
+
+                    if (doubleTap && !DHModConfig.INSTANCE.legacyNumberKeys && ctrlDown) {
+                        // 新数字键逻辑：辅助键+数字键双击 -> 直接对第一次按下指向的那条（原本非活跃的）
+                        // 快捷栏第 i 格与其正上方一格做真实交换，不再重新按“另一侧”判定导致弹回原侧
+                        if (quadLastSelectOk[i] && extendedHotbarSlot == quadLastSelectedSlot[i]
+                                && extendedHotbarSlot % 9 == i) {
+                            swapSelectedSlotWithAbove();
+                            handled = true;
+                        }
                     }
-                    timer[i] = now;
+
+                    if (!handled) {
+                        // 新逻辑下辅助键+数字键若首次按下被跨侧冷却拦下，双击判定不成立时按单击重试
+                        boolean doubleClick = doubleTap
+                                && (DHModConfig.INSTANCE.legacyNumberKeys || !ctrlDown);
+                        boolean ok = selectSlot(i, ctrlDown, doubleClick);
+                        quadLastSelectOk[i] = ok;
+                        quadLastSelectedSlot[i] = extendedHotbarSlot;
+                    } else {
+                        quadLastSelectOk[i] = true;
+                        quadLastSelectedSlot[i] = extendedHotbarSlot;
+                    }
+
+                    timer[i] = handled ? 0 : now;
                     quadCtrlState[i] = ctrlDown;
                 }
             }
         }
     }
 
-    private void selectSlot(int keyIndex, boolean ctrl, boolean doubleClick) {
+    /**
+     * 选中数字键对应的格子。
+     * 旧版数字快捷键：数字键固定选左栏(0~8)，辅助键+数字键固定选右栏(9~17)。
+     * 新逻辑：数字键选中当前活跃快捷栏的第 keyIndex 格；辅助键+数字键切到另一侧（非活跃）快捷栏的第 keyIndex 格。
+     * @return 是否成功选中（旁观/跨侧冷却中返回 false）
+     */
+    private boolean selectSlot(int keyIndex, boolean ctrl, boolean doubleClick) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || client.player.isSpectator()) return;
+        if (client.player == null || client.player.isSpectator()) return false;
 
-        int targetSlot = ctrl ? keyIndex + 9 : keyIndex;
+        int targetSlot;
+        if (DHModConfig.INSTANCE.legacyNumberKeys) {
+            targetSlot = ctrl ? keyIndex + 9 : keyIndex;
+        } else {
+            boolean targetLeft = ctrl ? !leftIsRealHotbar : leftIsRealHotbar;
+            targetSlot = (targetLeft ? 0 : 9) + keyIndex;
+        }
         boolean oldLeft = extendedHotbarSlot < 9;
         boolean newLeft = targetSlot < 9;
 
@@ -456,7 +505,7 @@ public class DoubleHotbar implements ClientModInitializer {
                 lastBorderSwapTime = now;
                 //client.player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
             } else {
-                return; // 冷却中无效
+                return false; // 冷却中无效
             }
         }
 
@@ -466,6 +515,7 @@ public class DoubleHotbar implements ClientModInitializer {
         if (doubleClick) {
             swapSelectedSlotWithAbove(); // 双击额外交换
         }
+        return true;
     }
 
 
