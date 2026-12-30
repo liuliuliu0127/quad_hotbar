@@ -11,7 +11,7 @@
   "key.double_hotbar.modifier": "Quad Hotbar Extra Hotbar Interact HotKey",
   "text.autoconfig.double_hotbar.option.inventoryRow": "Selected Inventory Row (Double HotBar Mode)",
   "text.autoconfig.double_hotbar.option.shift": "Vertical Position",
-  "text.autoconfig.double_hotbar.option.allowDoubleTap": "Enable Double Tap",
+  "text.autoconfig.double_hotbar.option.allowDoubleTap": "Number Key Double-Tap Swap",
   "text.autoconfig.double_hotbar.option.useSwapForHotbar": "SWAP for Hotbar Exchanges",
   "text.autoconfig.double_hotbar.option.legacySwapMethod": "Legacy Swap Method",
   "text.autoconfig.double_hotbar.option.legacySwapMethod.@Tooltip": "When enabled, row swap via R uses the old logic (swaps both columns). When disabled, only the active column is swapped and the other column is visually flipped without moving items",

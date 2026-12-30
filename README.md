@@ -14,18 +14,18 @@
 
 ### 主要特性
 1. **四重快捷栏布局** – 四行物品栏以左右两列显示，上半部分固定，下半部分根据选择动态切换。  
-2. **智能滚动** – 鼠标滚轮可在底部 18 个格子间循环移动；从左侧（0–8 格）滚动到右侧（9–17 格）时，会**自动把整个真实快捷栏与背包最底层物品互换**。  
+2. **智能滚动** – 鼠标滚轮可在底部 18 个格子间循环移动；从左侧（0–8 格）滚动到右侧（9–17 格）时，会**自动把整个真实快捷栏与目标底栏当前显示的那一行物品互换**（开启“旧版交换方法”时固定为背包最底层 27–35）。  
 3. **快捷键**  
    - `1`–`9` 选择左下快捷栏格子；`Ctrl`(默认，可配置) + `1`–`9` 选择右下格子。  
-   - 双击数字键（或 `Ctrl`(默认，可配置) + 双击）可交换该格与上方对应格的物品。  
-   - 交换键（默认 `R`）用于整行交换。  
+   - 数字键双击交换（默认开启）：双击数字键（或 `Ctrl`(默认，可配置) + 双击）可交换该格与上方对应格的物品。  
+   - 交换键（默认 `R`）用于整行交换：默认**只交换当前活跃列**，另一列仅翻转显示、不搬动物品；开启“旧版交换方法”后恢复同时交换左右两列。  
 4. **保留原双重快捷栏全部功能** – 长按交换、双击窗口、音效等完全可用。
 
 ### 布局说明
 > 左上：背包第3行（18-26） | 右上：背包第2行（9-17）
 > （左下：快捷栏（0-8） | 右下：背包最底层（27-35））或（左下：背包最底层（27-35） | 右下：快捷栏（0-8））
 
-活跃行（带有高亮选择框的那一行）会随着滚轮或数字键在左右之间动态切换，并在跨边界时自动置换物品。
+活跃行（带有高亮选择框的那一行）会随着滚轮或数字键在左右之间动态切换，并在跨边界时自动置换物品。开启“高亮显示活跃快捷栏”后，活跃的那一条底部快捷栏背景贴图会更泛白，便于区分左右两列哪一列是真实快捷栏。
 
 ### 默认操作
 | 操作                     | 按键                            |
@@ -39,7 +39,7 @@
 | 滚轮切换18个底层格子     | 鼠标滚轮                          |
 | 修饰键（可自定义）       | 默认 `Ctrl`（可配置）              |
 | 只交换真实快捷栏整行     | `Ctrl`（可配置） + 短按 `R`（可配置）|
-| 交换背包最底层与上层     | `Ctrl`（可配置） + 长按 `R`（可配置）|
+| 交换背包非活跃列的两整行 | `Ctrl`（可配置） + 长按 `R`（可配置）|
 
 你可以在 **选项 → 按键控制** 中自由修改所有键位。用于组合操作的修饰键也是一个独立的按键项（“四重快捷栏辅助热键”）。
 
@@ -57,7 +57,9 @@
 - `shift` – 额外快捷栏的垂直偏移。
 - `renderCrop` – 第二行快捷栏背景的裁剪高度。
 - `holdToSwap` / `holdToSwapBar` – 控制 `R` 键的行为。
-- `allowDoubleTap` / `doubleTapWindow` – 启用并设置双击交换。
+- `allowDoubleTap` / `doubleTapWindow` – 数字键双击交换 / 设置双击判定窗口。
+- `highlightActiveBar` – 高亮显示活跃快捷栏：让当前活跃（真实）的那一条底部快捷栏背景贴图更泛白（默认关闭）。
+- `legacySwapMethod` – 旧版交换方法：开启后 `R` 整行交换同时交换左右两列（保持原逻辑）；关闭时只交换当前活跃列，另一列仅翻转显示、不搬动物品（默认关闭）。
 - `wooshVolume` – 交换音效音量。
 - `reverseBars` – 交换主快捷栏与额外行的上下位置。
 - `useSwapForHotbar` – 使用 `SWAP` 操作代替 `PICKUP` 进行某些交换。
@@ -80,11 +82,11 @@ It retains **all** original Double Hotbar features while adding a new 2×2 quad 
 
 ### Features
 1. **Quad Hotbar Layout** – Four inventory rows are shown in two columns (left/right).  
-2. **Smart Scrolling** – Mouse wheel scrolls through all 18 bottom slots. Moving from left (slots 0–8) to right (slots 9–17) automatically swaps your real hotbar with the bottom inventory row.  
+2. **Smart Scrolling** – Mouse wheel scrolls through all 18 bottom slots. Moving from left (slots 0–8) to right (slots 9–17) automatically swaps your real hotbar with the row currently shown in the target bottom bar (always inventory row 27–35 when “Legacy Swap Method” is enabled).  
 3. **Keybinds**  
    - Number keys `1–9` select the left bottom row; `Ctrl` + `1–9` select the right bottom row.  
-   - Double‑tap a number (or `Ctrl` + double‑tap) swaps that single slot with the corresponding slot above.  
-   - The swap key (default `R`) exchanges entire rows.  
+   - Number key double-tap swap (enabled by default): double-tap a number (or `Ctrl` + double-tap) swaps that single slot with the corresponding slot above.  
+   - The swap key (default `R`) exchanges entire rows: by default it **only swaps the active column**, while the other column is visually flipped without moving items; enable “Legacy Swap Method” to restore the old behaviour of swapping both columns.  
 4. **All original Double Hotbar features** – hold‑to‑swap, double‑tap window, sound effects, etc. remain fully functional.
 
 ### Layout
@@ -92,7 +94,7 @@ It retains **all** original Double Hotbar features while adding a new 2×2 quad 
 > Top left: inventory[18..26] | Top right: inventory[9..17]
 > (Bottom left: hotbar (0..8) | Bottom right: inventory[27..35]) or (Bottom left: inventory[27..35] | Bottom right: hotbar (0..8))
 
-The active row (where the selection highlight appears) switches dynamically between left and right as you scroll or use number keys. When crossing the border, the entire real hotbar is swapped with the bottom inventory row automatically.
+The active row (where the selection highlight appears) switches dynamically between left and right as you scroll or use number keys. When crossing the border, the entire real hotbar is swapped with the row currently shown in the target bottom bar automatically. With “Highlight Active Hotbar” enabled, the background texture of the active bottom bar appears whiter, making it easy to tell which column is the real hotbar.
 
 ### Default Controls
 | Action                                   | Key                                            |
@@ -106,7 +108,7 @@ The active row (where the selection highlight appears) switches dynamically betw
 | Scroll through all 18 bottom slots       | Mouse wheel                                    |
 | Modifier key (configurable)              | Default `Ctrl`                                 |
 | Swap only real hotbar row                | `Ctrl`(configurable) + short `R`(configurable) |
-| Swap bottom‑most inventory rows          | `Ctrl`(configurable) + long `R`(configurable)  |
+| Swap two rows of the inactive column     | `Ctrl`(configurable) + long `R`(configurable)  |
 
 You can change all keybindings in the **Options → Controls** menu. The modifier key used together with `1`–`9` and `R` is its own separate binding (`Quad Hotbar Modifier Key`).
 
@@ -124,7 +126,9 @@ Key options:
 - `shift` – Vertical position of the extra hotbars.
 - `renderCrop` – Crop height of the secondary hotbar background.
 - `holdToSwap` / `holdToSwapBar` – Control the `R` key behaviour.
-- `allowDoubleTap` / `doubleTapWindow` – Enable and configure double‑tap swapping.
+- `allowDoubleTap` / `doubleTapWindow` – Number-key double-tap swap / double-tap window.
+- `highlightActiveBar` – Highlight Active Hotbar: makes the background texture of the active (real) bottom hotbar appear whiter (disabled by default).
+- `legacySwapMethod` – Legacy Swap Method: when enabled, row swap via `R` swaps both columns at once (the old logic); when disabled, only the active column is swapped and the other column is visually flipped without moving items (disabled by default).
 - `wooshVolume` – Volume of the swap sound.
 - `reverseBars` – Swap main hotbar and extra row positions.
 - `useSwapForHotbar` – Use `SWAP` instead of `PICKUP` for certain exchange.

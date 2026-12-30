@@ -11,7 +11,7 @@
   "key.double_hotbar.modifier": "四重快捷栏辅助热键",
   "text.autoconfig.double_hotbar.option.inventoryRow": "选择背包行 (双层模式)",
   "text.autoconfig.double_hotbar.option.shift": "垂直位置",
-  "text.autoconfig.double_hotbar.option.allowDoubleTap": "启用双击",
+  "text.autoconfig.double_hotbar.option.allowDoubleTap": "数字键双击交换",
   "text.autoconfig.double_hotbar.option.useSwapForHotbar": "使用 SWAP 进行快捷栏交换",
   "text.autoconfig.double_hotbar.option.legacySwapMethod": "旧版交换方法",
   "text.autoconfig.double_hotbar.option.legacySwapMethod.@Tooltip": "开启后 R 键整行交换沿用旧逻辑（同时交换左右两列）；关闭时只交换当前活跃列，另一列仅翻转显示、不移动物品",
