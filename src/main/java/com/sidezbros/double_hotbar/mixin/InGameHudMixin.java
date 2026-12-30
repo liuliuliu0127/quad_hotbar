@@ -183,6 +183,9 @@ public abstract class InGameHudMixin {
     @Inject(method = "renderMainHud", at = @At(value = "INVOKE",
         target = "Lnet/minecraft/client/network/ClientPlayerInteractionManager;hasStatusBars()Z"))
 	public void shiftStatusBars(DrawContext context, RenderTickCounter tickCounter, CallbackInfo info) {
+		// 旁观者模式下完全走原版 HUD，不做任何位移
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.player == null || client.player.isSpectator()) return;
 		if (DHModConfig.INSTANCE.displayDoubleHotbar && !DHModConfig.INSTANCE.disableMod
 				&& getCameraPlayer() != null && !getCameraPlayer().isSpectator()) {
 			// 快捷栏向上移动了 shift 像素，同时快捷栏本身增高了 22 像素（多出一行），
@@ -199,6 +202,9 @@ public abstract class InGameHudMixin {
 
     @Inject(method = "renderMainHud", at = @At("TAIL"))
 	public void returnStatusBars(DrawContext context, RenderTickCounter tickCounter, CallbackInfo info) {
+		// 旁观者模式下完全走原版 HUD，不做任何位移
+		MinecraftClient client = MinecraftClient.getInstance();
+		if (client.player == null || client.player.isSpectator()) return;
 		if (DHModConfig.INSTANCE.displayDoubleHotbar && !DHModConfig.INSTANCE.disableMod
 				&& getCameraPlayer() != null && !getCameraPlayer().isSpectator()) {
 			int offset;

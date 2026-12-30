@@ -63,6 +63,9 @@ public class DoubleHotbar implements ClientModInitializer {
         // 每一 tick 处理按键和滚轮（滚轮逻辑已移至 MouseMixin，这里不再处理）
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (DHModConfig.INSTANCE.disableMod) return;
+            // 旁观者模式下原版用数字键/滚轮操作旁观菜单，且不能改动物品栏；
+            // 模组的选格/交换逻辑整体让位，避免与旁观模式冲突或误发点击包。
+            if (client.player != null && client.player.isSpectator()) return;
             if (DHModConfig.INSTANCE.quadHotbar) {
                 // ========== 四行模式 ==========
                 if (DHModConfig.INSTANCE.holdToSwap) {
@@ -154,7 +157,10 @@ public class DoubleHotbar implements ClientModInitializer {
                         this.swapStack(client.player, true, 0);
                     }
                 }
-                if (DHModConfig.INSTANCE.allowDoubleTap) {
+                if (isCreativeHotbarSaveLoad(client)) {
+                    // 创造模式 C/X + 数字键用于保存/加载快捷栏，双击交换让位给原版
+                    suppressHotbarKeyHandling(client);
+                } else if (DHModConfig.INSTANCE.allowDoubleTap) {
                     for (int i = 0; i < 9; i++) {
                         if (client.options.hotbarKeys[i].isPressed() != this.hotbarKeys[i]) {
                             this.hotbarKeys[i] = client.options.hotbarKeys[i].isPressed();
@@ -179,7 +185,7 @@ public class DoubleHotbar implements ClientModInitializer {
         int inventoryRow = DHModConfig.INSTANCE.inventoryRow * 9;
         boolean playSound = false;
 
-        if (interactionManager == null || DHModConfig.INSTANCE.disableMod) {
+        if (interactionManager == null || player == null || player.isSpectator() || DHModConfig.INSTANCE.disableMod) {
             return;
         }
 
@@ -208,7 +214,7 @@ public class DoubleHotbar implements ClientModInitializer {
      */
     public static void onMouseScroll(double amount) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null || DHModConfig.INSTANCE.disableMod||!DHModConfig.INSTANCE.quadHotbar) return;
+        if (client.player == null || client.player.isSpectator() || DHModConfig.INSTANCE.disableMod || !DHModConfig.INSTANCE.quadHotbar) return;
 
         int oldSlot = extendedHotbarSlot;
         // 上滚增加槽位，下滚减少槽位（符合多数玩家习惯）
@@ -242,7 +248,7 @@ public class DoubleHotbar implements ClientModInitializer {
      */
     private static void onSwapKeyPressed() {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null) return;
+        if (client.player == null || client.player.isSpectator()) return;
 
         if (leftIsRealHotbar) {
             // 左真实：交换 左下(0~8) ↔ 左上(18~26)，同时 右下(27~35) ↔ 右上(9~17)
@@ -307,8 +313,39 @@ public class DoubleHotbar implements ClientModInitializer {
         MinecraftClient.getInstance().player.playSound(WOOSH_SOUND_EVENT, 0.01f * DHModConfig.INSTANCE.wooshVolume, 1f);
     }
 
+    /**
+     * 判断当前是否处于原版“创造模式快捷栏保存/加载”场景：创造模式、未打开任何界面，
+     * 且按住了保存(C)或加载(X)激活键（键位可在原版按键设置中修改）。
+     */
+    public static boolean isCreativeHotbarSaveLoad(MinecraftClient client) {
+        if (client.player == null || client.currentScreen != null || !client.player.isInCreativeMode()) return false;
+        return client.options.saveToolbarActivatorKey.isPressed() || client.options.loadToolbarActivatorKey.isPressed();
+    }
+
+    /**
+     * 原版接管数字键时同步按键边沿状态但不触发模组逻辑，并清空计时，
+     * 避免松开后残留的双击判定被误判成双击交换。
+     */
+    private void suppressHotbarKeyHandling(MinecraftClient client) {
+        boolean ctrlDown = modifierKeyBinding.isPressed();
+        for (int i = 0; i < 9; i++) {
+            boolean pressed = client.options.hotbarKeys[i].isPressed();
+            if (pressed != hotbarKeys[i]) {
+                hotbarKeys[i] = pressed;
+                timer[i] = 0;
+                quadCtrlState[i] = ctrlDown;
+            }
+        }
+    }
+
     private void handleQuadHotbarKeybinds(MinecraftClient client) {
         if (client.player == null) return;
+        // 创造模式下 C(保存)/X(加载) + 数字键属于原版快捷栏存档功能：
+        // 这里必须让位，否则跨列时会整行互换 0~8 与 27~35，导致保存/加载到错误的行。
+        if (isCreativeHotbarSaveLoad(client)) {
+            suppressHotbarKeyHandling(client);
+            return;
+        }
         boolean ctrlDown = modifierKeyBinding.isPressed();
 
         for (int i = 0; i < 9; i++) {
@@ -331,7 +368,7 @@ public class DoubleHotbar implements ClientModInitializer {
 
     private void selectSlot(int keyIndex, boolean ctrl, boolean doubleClick) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.player == null) return;
+        if (client.player == null || client.player.isSpectator()) return;
 
         int targetSlot = ctrl ? keyIndex + 9 : keyIndex;
         boolean oldLeft = extendedHotbarSlot < 9;
@@ -378,7 +415,8 @@ public class DoubleHotbar implements ClientModInitializer {
      */
     private static void swapSlots(int slotA, int slotB) {
         MinecraftClient client = MinecraftClient.getInstance();
-        if (client.currentScreen != null||client.interactionManager == null || client.player == null) return;
+        if (client.currentScreen != null || client.interactionManager == null || client.player == null
+                || client.player.isSpectator()) return;
         ScreenHandler handler = client.player.playerScreenHandler;
         int syncId = handler.syncId;
 
